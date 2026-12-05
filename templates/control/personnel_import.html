@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block content %}
+<a class="back" href="{% url 'personnel' %}">← Volver a personal</a>
+<section class="card import">
+  <h1>Cargar maestro de personal</h1>
+  <p>Descarga la plantilla y completa el RUT y nombre de cada trabajador en la hoja Maestro. Sube ese mismo archivo.</p>
+  <p><a class="button secondary" href="{% url 'import-template' 'personal' %}">Descargar plantilla de personal</a></p>
+  <div class="notice">Un RUT nuevo se agrega al maestro y un RUT existente actualiza su nombre. Si hay errores, se cancela toda la carga.</div>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button class="primary full">Validar y cargar personal</button>
+  </form>
+</section>
+{% endblock %}

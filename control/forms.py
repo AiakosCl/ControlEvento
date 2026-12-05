@@ -68,18 +68,15 @@ class AttendeeForm(forms.ModelForm):
         return person
 
 
+def validate_xlsx(file):
+    if not file.name.lower().endswith(".xlsx") or file.size > 5 * 1024 * 1024:
+        raise forms.ValidationError("Selecciona un XLSX de hasta 5 MB.")
+
+
 class ImportForm(forms.Form):
     event = forms.ModelChoiceField(label="Evento de destino", queryset=Event.objects.all(), empty_label="Selecciona un evento")
-    file = forms.FileField(label="Planilla BaseAsistentes (.xlsx)")
+    file = forms.FileField(label="Planilla de asistentes (.xlsx)", validators=[validate_xlsx])
 
-    def clean_event(self):
-        event = self.cleaned_data["event"]
-        if event.familygroup_set.exists():
-            raise forms.ValidationError("Este evento ya tiene asistentes. Crea otro evento para cargar una lista nueva.")
-        return event
 
-    def clean_file(self):
-        file = self.cleaned_data["file"]
-        if not file.name.lower().endswith(".xlsx") or file.size > 5 * 1024 * 1024:
-            raise forms.ValidationError("Selecciona un XLSX de hasta 5 MB.")
-        return file
+class PersonnelImportForm(forms.Form):
+    file = forms.FileField(label="Planilla de personal (.xlsx)", validators=[validate_xlsx])

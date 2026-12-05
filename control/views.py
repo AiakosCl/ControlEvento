@@ -7,12 +7,13 @@ from django.db import OperationalError, transaction
 from django.db.models import Count, Q, Sum
 from django.db.models.deletion import ProtectedError
 from django.core.paginator import Paginator
-from django.http import HttpResponse, Http404
+from django.http import FileResponse, HttpResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
-from .forms import AttendeeForm, EventForm, ImportForm, PersonnelForm
-from .importer import import_workbook
+from .bulk import import_event_list, import_personnel
+from .forms import AttendeeForm, EventForm, ImportForm, PersonnelForm, PersonnelImportForm
+from .xlsx_templates import template_file
 from .models import Event, FamilyGroup, Personnel, Redemption, Service
 from .rut import rut_from_input
 from .services import counts, redeem
@@ -99,12 +100,42 @@ def import_sheet(request):
     form = ImportForm(request.POST or None, request.FILES or None, initial={"event": request.GET.get("event")})
     if request.method == "POST" and form.is_valid():
         try:
-            event, report = import_workbook(form.cleaned_data["file"], event_id=form.cleaned_data["event"].pk)
-            messages.success(request, f'Importación completa: {report["personnel"]} personas del maestro, {report["sectors"]} áreas, {report["groups"]} grupos, {report["capacity"]} cupos, {report["additional"]} adicionales. Duplicados idénticos omitidos en Maestro: {report["duplicates"]}.')
+            event, report = import_event_list(form.cleaned_data["file"], event_id=form.cleaned_data["event"].pk)
+            summary = f'{report["groups"]} grupos, {report["capacity"]} cupos y {report["additional"]} adicionales.'
+            if "personnel" in report:
+                summary += f' Maestros cargados: {report["personnel"]} personas y {report["sectors"]} áreas.'
+            elif report["new_sectors"]:
+                summary += f' Sectores nuevos: {report["new_sectors"]}.'
+            messages.success(request, f"Importación completa. {summary}")
             return redirect(f"/?event={event.id}")
         except ValidationError as exc:
             form.add_error(None, exc)
     return render(request, "control/import.html", {"form": form})
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+@never_cache
+def personnel_import(request):
+    form = PersonnelImportForm(request.POST or None, request.FILES or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            created, updated, unchanged = import_personnel(form.cleaned_data["file"])
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        else:
+            messages.success(request, f"Maestro cargado. {created} altas, {updated} nombres actualizados y {unchanged} sin cambios.")
+            return redirect("personnel")
+    return render(request, "control/personnel_import.html", {"form": form})
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+@never_cache
+def download_import_template(request, kind):
+    if kind not in ("personal", "asistentes"):
+        raise Http404
+    return FileResponse(template_file(kind), as_attachment=True, filename=f"Plantilla-{kind}.xlsx")
 
 
 def csv_safe(value):

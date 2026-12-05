@@ -1,1 +1,17 @@
-{% extends 'base.html' %}{% block content %}<a class="back" href="{% url 'home' %}">← Volver al panel</a><section class="card import"><p class="eyebrow">PASO 2 · ASOCIAR ASISTENTES</p><h1>Cargar lista al evento</h1><p class="muted">Selecciona el evento por su código y carga la planilla con Asistentes, Maestro y Areas. Se guardan completos los maestros y se asocian las inscripciones al evento elegido.</p><p><a href="{% url 'event-create' %}">Crear un evento nuevo</a></p><div class="notice">Solo se admite una carga por evento para evitar duplicar o reemplazar inscripciones. Los maestros se actualizan por RUT y código de área.</div><form method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.as_p }}<button class="primary full">Validar y asociar asistentes</button></form><p class="small muted">Asistentes incluye al trabajador: hasta dos cupos incluidos; el resto son adicionales. Los errores cancelan la carga completa.</p></section>{% endblock %}
+{% extends 'base.html' %}
+{% block content %}
+<a class="back" href="{% url 'home' %}">← Volver al panel</a>
+<section class="card import">
+  <h1>Cargar asistentes</h1>
+  <p>Descarga la plantilla, completa la hoja Asistentes y sube ese mismo archivo. Usa un RUT del maestro por grupo e incluye al trabajador en el total de cupos.</p>
+  <p><a class="button secondary" href="{% url 'import-template' 'asistentes' %}">Descargar plantilla de asistentes</a></p>
+  <p>La hoja Sectores muestra los códigos disponibles. Puedes agregar allí un sector nuevo. Si falta un trabajador, <a href="{% url 'personnel-import' %}">cárgalo primero en Personal</a>.</p>
+  <div class="notice">La plantilla añade grupos al evento seleccionado. Si una fila tiene errores o repite un trabajador, se cancela la carga completa.</div>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button class="primary full">Validar y cargar asistentes</button>
+  </form>
+  <p class="small muted">El Excel anterior con Asistentes, Maestro y Areas se puede usar para un evento sin inscripciones.</p>
+</section>
+{% endblock %}
