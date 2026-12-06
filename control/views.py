@@ -1,11 +1,14 @@
 import csv
 import uuid
+from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ValidationError
 from django.db import OperationalError, transaction
 from django.db.models import Count, Q, Sum
 from django.db.models.deletion import ProtectedError
+from django.db.models.functions import TruncDate
+from django.utils import timezone
 from django.core.paginator import Paginator
 from django.http import FileResponse, HttpResponse, Http404
 from django.urls import reverse
@@ -44,12 +47,41 @@ def home(request):
         if row["group__sector_id"] in sectors:
             sectors[row["group__sector_id"]]["services"][row["service"]] = row["total"]
     totals = {key: sum(row[key] for row in sectors.values()) for key in ("groups", "capacity")}
-    service_totals = [sum(row["services"][code] for row in sectors.values()) for code in service_codes]
+    service_labels = {item.definition.code: item.definition.name for item in assignments}
     for row in sectors.values():
-        row["service_totals"] = list(row.pop("services").values())
+        row["services"] = [(service_labels[code], quantity) for code, quantity in row["services"].items()]
+
+    event_records = Redemption.objects.filter(group__event=event) if event else Redemption.objects.none()
+    recent = list(event_records.select_related("group")[:5])
+    if recent:
+        history_labels = {item.definition.code: item.definition.name for item in event_services(event, enabled_only=False)}
+        for record in recent:
+            record.label = history_labels.get(record.service, record.service)
+
+    today = timezone.localdate()
+    week_start = today - timedelta(days=6)
+    daily_entries = dict(
+        event_records.filter(service=Service.ENTRY, voided_at__isnull=True, created_at__date__gte=week_start,
+                             created_at__date__lte=today)
+        .annotate(day=TruncDate("created_at"))
+        .values("day").annotate(total=Sum("quantity")).order_by().values_list("day", "total")
+    )
+    daily_max = max(daily_entries.values(), default=1)
+    weekly = []
+    for offset in range(7):
+        day = week_start + timedelta(days=offset)
+        quantity = daily_entries.get(day, 0)
+        weekly.append({"day": day, "quantity": quantity, "height": round(quantity * 100 / daily_max)})
+    today_entries = daily_entries.get(today, 0)
+    yesterday_entries = daily_entries.get(today - timedelta(days=1), 0)
+    entry_total = event_records.filter(service=Service.ENTRY, voided_at__isnull=True).aggregate(total=Sum("quantity"))["total"] or 0
+    registered_groups = event_records.filter(voided_at__isnull=True, service=Service.ENTRY).values("group_id").distinct().count()
     return render(request, "control/home.html", {
         "events": events, "event": event, "sectors": sectors.values(), "totals": totals,
-        "assignments": assignments, "service_totals": service_totals,
+        "assignments": assignments, "recent": recent, "weekly": weekly,
+        "today_entries": today_entries, "yesterday_entries": yesterday_entries,
+        "entry_total": entry_total, "entry_pending": max(0, totals["capacity"] - entry_total),
+        "registered_groups": registered_groups,
     })
 
 

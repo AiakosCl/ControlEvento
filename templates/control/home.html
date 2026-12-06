@@ -1,10 +1,181 @@
-{% extends 'base.html' %}{% load static %}{% block content %}
-<div class="page-head"><div><p class="eyebrow">PANEL DE OPERACIÓN</p><h1>{% if event %}{{ event.name }}{% else %}Tu primera actividad{% endif %}</h1>{% if event %}<p class="muted">{{ event.date|date:"l d \d\e F, Y" }} · <strong>{{ event.code }}</strong></p>{% endif %}</div>{% if user.is_staff %}<div class="toolbar"><a class="button primary" href="{% url 'event-create' %}">Crear evento</a><a class="button secondary" href="{% url 'personnel' %}">Personal</a><a class="button secondary" href="{% url 'service-catalog' %}">Servicios</a><a class="button secondary" href="/admin/control/sector/">Áreas</a></div>{% endif %}</div>
-{% if event %}<form method="get" class="event-picker"><label for="event">Actividad</label><select name="event" id="event">{% for item in events %}<option value="{{ item.id }}" {% if item.id == event.id %}selected{% endif %}>{{ item.code }} · {{ item.name }} · {{ item.date|date:"d/m/Y" }}</option>{% endfor %}</select><button class="secondary">Cambiar</button></form>
-<section class="card"><p class="eyebrow">ATENCIÓN CON QR · SELECCIONA EL SERVICIO</p><div class="toolbar service-launcher">{% include 'control/service_buttons.html' %}<a class="button secondary" href="{% url 'attendees' event.pk %}">Lista de asistentes</a>{% if user.is_staff %}<a class="button secondary" href="{% url 'attendee-create' event.pk %}">Agregar asistente</a><a class="button secondary" href="{% url 'import' %}?event={{ event.pk }}">Cargar lista</a><a class="button secondary" href="{% url 'event-services' event.pk %}">Configurar servicios</a>{% endif %}</div></section><form method="get" class="input-row code-search"><label class="sr-only" for="event-code">Código de evento</label><input id="event-code" name="code" placeholder="Abrir evento por código: EVT-…" maxlength="20"><button class="secondary">Abrir evento</button></form><div class="layout"><section class="card lookup"><p class="eyebrow">BUSCAR GRUPO FAMILIAR</p><h2>Escanea o ingresa el RUT</h2><p class="muted">1. Busca al trabajador. 2. Elige el servicio. 3. Indica la cantidad y confirma.</p>
-<form method="post" action="{% url 'lookup' event.id %}" id="lookup-form">{% csrf_token %}<label for="rut">RUT del trabajador</label><div class="input-row"><input id="rut" name="rut" placeholder="12.345.678-5" maxlength="2048" autocomplete="off" required><button class="primary" type="submit">Buscar</button></div></form>
-<button type="button" id="scan-start" class="secondary full scan-button">▣ Abrir cámara</button><div id="scanner" hidden><video id="camera" playsinline muted></video><button id="scan-stop" type="button" class="secondary full">Cerrar cámara</button></div><p id="scan-status" class="muted" role="status"></p><p class="small muted">El QR solo busca la inscripción. Ningún cupo se registra sin confirmación.</p></section>
-<section class="summary"><div class="metric accent"><span>Cupos titulares</span><strong>{{ totals.capacity }}</strong><small>{{ totals.groups }} grupos familiares</small></div></section></div>
-<section class="card"><div class="section-head"><h2>Resumen por sector</h2><a class="button secondary" href="{% url 'export' event.id %}">Descargar CSV</a></div><div class="table-scroll"><table><thead><tr><th>Sector</th><th>Grupos</th><th>Titulares</th>{% for item in assignments %}<th>{{ item.definition.name }}</th>{% endfor %}</tr></thead><tbody>{% for row in sectors %}<tr><th>{{ row.name }}</th><td>{{ row.groups }}</td><td>{{ row.capacity }}</td>{% for value in row.service_totals %}<td>{{ value }}</td>{% endfor %}</tr>{% endfor %}</tbody><tfoot><tr><th>Total</th><td>{{ totals.groups }}</td><td>{{ totals.capacity }}</td>{% for value in service_totals %}<td>{{ value }}</td>{% endfor %}</tr></tfoot></table></div></section>
-{% else %}<section class="card empty"><h2>Comienza con la planilla de asistentes</h2><p class="muted">Crea el evento para obtener su código y luego asocia la lista de asistentes.</p>{% if user.is_staff %}<a class="button primary" href="{% url 'event-create' %}">Crear primer evento</a>{% endif %}</section>{% endif %}
-{% endblock %}{% block scripts %}{% if event %}<script src="{% static 'vendor/zxing-browser.min.js' %}" defer></script><script src="{% static 'control/scanner.js' %}" defer></script>{% endif %}{% endblock %}
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}ControlIngresos · Panel de operación{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'control/dashboard.css' %}">{% endblock %}
+
+{% block content %}
+<div class="bento-dashboard">
+  {% if event %}
+  <div class="bento-grid">
+    <section class="bento-tile bento-scan" aria-labelledby="scan-heading">
+      <div class="bento-scan-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/>
+          <path d="M7.5 7.5h3v3h-3zm6 0h3v3h-3zm-6 6h3v3h-3zm6 0h1.5v1.5h1.5v1.5m-3 0h.01"/>
+        </svg>
+      </div>
+      <div>
+        <h2 id="scan-heading">Registrar asistencia</h2>
+        <p class="bento-muted">Identifica al titular con la cédula y confirma los cupos de su grupo.</p>
+      </div>
+      <button id="scan-start" class="bento-button bento-button-qr" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h3v3h3v3m-6 0h.01M12 3h.01M3 12h.01m9 0h.01m9 0h.01M12 21h.01"/></svg>
+        Escanear QR
+      </button>
+      <div id="scanner" hidden>
+        <video id="camera" playsinline muted aria-label="Vista de la cámara"></video>
+        <button id="scan-stop" class="bento-button bento-button-secondary" type="button">Cerrar cámara</button>
+      </div>
+      <p id="scan-status" class="bento-muted bento-scan-status" role="status"></p>
+      <details class="bento-manual">
+        <summary class="bento-button bento-button-secondary">Registro manual</summary>
+        <form id="lookup-form" method="post" action="{% url 'lookup' event.pk %}">
+          {% csrf_token %}
+          <label for="rut">RUT del titular</label>
+          <div class="bento-inline">
+            <input id="rut" name="rut" placeholder="12.345.678-5" maxlength="2048" autocomplete="off" required>
+            <button class="bento-button bento-button-blue" type="submit">Buscar</button>
+          </div>
+        </form>
+      </details>
+    </section>
+
+    <header class="bento-heading">
+      <div>
+        <p class="bento-kicker">ControlIngresos / Operación</p>
+        <h1>{{ event.name }}</h1>
+        <p class="bento-muted">{{ event.date|date:"d/m/Y" }} · {{ event.code }}</p>
+      </div>
+      <form method="get" class="bento-event-picker">
+        <label class="sr-only" for="event">Cambiar evento</label>
+        <div class="bento-inline">
+          <select name="event" id="event">
+            {% for item in events %}<option value="{{ item.pk }}"{% if item.pk == event.pk %} selected{% endif %}>{{ item.name }} · {{ item.date|date:"d/m/Y" }}</option>{% endfor %}
+          </select>
+          <button class="bento-button bento-button-secondary" type="submit">Cambiar</button>
+        </div>
+      </form>
+    </header>
+
+    <section class="bento-tile bento-kpi bento-entries">
+      <span class="bento-kpi-icon bento-green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16M7 15l4-4 3 3 5-7m-4 0h4v4"/></svg></span>
+      <h2>Ingresos del día</h2>
+      <strong class="bento-number">{{ today_entries }}</strong>
+      <p class="bento-muted">{{ yesterday_entries }} ayer</p>
+    </section>
+
+    <section class="bento-tile bento-kpi bento-active">
+      <span class="bento-kpi-icon bento-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 4-8 4-8-4 8-4zm8 9-8 4-8-4m16 5-8 4-8-4"/></svg></span>
+      <h2>Servicios activos</h2>
+      <strong class="bento-number">{{ assignments|length }}</strong>
+      <p class="bento-muted">Habilitados en el evento</p>
+    </section>
+
+    <section class="bento-tile bento-kpi bento-records">
+      <span class="bento-kpi-icon bento-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M9 3h6v4H9zM8 14l3 3 5-5"/></svg></span>
+      <h2>Ingresos totales</h2>
+      <strong class="bento-number">{{ entry_total }}<span> / {{ totals.capacity }}</span></strong>
+      <p class="bento-muted">{{ entry_pending }} cupos pendientes</p>
+    </section>
+
+    <section class="bento-tile bento-quick" aria-labelledby="quick-heading">
+      <h2 id="quick-heading">Ir a un servicio</h2>
+      <ul class="bento-service-list">
+        {% for item in assignments %}
+        <li><a href="{% url 'service-station' event.pk item.definition.code %}?scan=1"><span>{{ item.definition.presentation.icon }} {{ item.definition.name }}</span><span aria-hidden="true">↗</span></a></li>
+        {% empty %}<li class="bento-muted">Sin servicios habilitados.</li>{% endfor %}
+      </ul>
+    </section>
+
+    <section class="bento-tile bento-trend" aria-labelledby="trend-heading">
+      <h2 id="trend-heading">Ingresos de los últimos 7 días</h2>
+      <p class="bento-muted">Cupos confirmados por día</p>
+      <ol class="bento-chart" aria-label="Ingresos por fecha">
+        {% for point in weekly %}
+        <li>
+          <span class="bento-chart-value">{{ point.quantity }}</span>
+          <span class="bento-chart-track" aria-hidden="true"><span class="bento-chart-fill{% if forloop.last %} bento-chart-today{% endif %}" style="--bar: {{ point.height }}%"></span></span>
+          <time datetime="{{ point.day|date:'Y-m-d' }}">{{ point.day|date:"d/m" }}</time>
+        </li>
+        {% endfor %}
+      </ol>
+    </section>
+
+    <section class="bento-tile bento-recent" aria-labelledby="recent-heading">
+      <h2 id="recent-heading">Actividad reciente</h2>
+      <p class="bento-muted">Últimos 5 movimientos del evento</p>
+      <ul class="bento-movements">
+        {% for record in recent %}
+        <li>
+          <a class="bento-movement-name" href="{% url 'group' record.group_id %}">
+            <strong>{{ record.label }}</strong>
+            <span class="bento-muted">{{ record.group.name }}</span>
+          </a>
+          <time datetime="{{ record.created_at|date:'c' }}">{{ record.created_at|date:"d/m H:i" }}</time>
+          <span class="bento-movement-quantity">{{ record.quantity }} cupo{{ record.quantity|pluralize }}</span>
+          {% if record.voided_at %}<span class="bento-state bento-state-void">Anulado</span>{% else %}<span class="bento-state">Confirmado</span>{% endif %}
+        </li>
+        {% empty %}
+        <li class="bento-no-movements bento-muted">Los movimientos aparecerán aquí al confirmar el primer registro.</li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section class="bento-tile bento-event-tools" aria-labelledby="event-tools-heading">
+      <h2 id="event-tools-heading">Gestión del evento</h2>
+      <p class="bento-muted">{{ registered_groups }} de {{ totals.groups }} grupos con ingreso</p>
+      <nav class="bento-links" aria-label="Acciones del evento">
+        <a href="{% url 'attendees' event.pk %}">Lista de asistentes</a>
+        <a href="{% url 'export' event.pk %}">Descargar CSV</a>
+        {% if user.is_staff %}
+        <a href="{% url 'attendee-create' event.pk %}">Agregar asistente</a>
+        <a href="{% url 'import' %}?event={{ event.pk }}">Cargar lista</a>
+        <a href="{% url 'event-services' event.pk %}">Configurar servicios</a>
+        {% endif %}
+      </nav>
+    </section>
+
+    <section class="bento-tile bento-sectors" aria-label="Resumen por sector">
+      <details>
+        <summary>Resumen por sector</summary>
+        <ul class="bento-sector-list">
+          {% for row in sectors %}
+          <li><strong>{{ row.name }}</strong><span>{{ row.groups }} grupos</span><span>{{ row.capacity }} titulares</span>{% for label, amount in row.services %}<span>{{ label }} · {{ amount }}</span>{% endfor %}</li>
+          {% empty %}<li class="bento-muted">Este evento aún no tiene inscritos.</li>{% endfor %}
+        </ul>
+      </details>
+    </section>
+  </div>
+  <form method="get" class="bento-by-code">
+    <label for="event-code">Abrir evento por código</label>
+    <div class="bento-inline">
+      <input id="event-code" name="code" placeholder="EVT-…" maxlength="20" required>
+      <button class="bento-button bento-button-secondary" type="submit">Abrir</button>
+    </div>
+  </form>
+  {% else %}
+  <section class="bento-tile bento-empty">
+    <p class="bento-kicker">ControlIngresos / Operación</p>
+    <h1>Tu primera actividad</h1>
+    <p class="bento-muted">Crea un evento y carga la lista de asistentes para empezar a registrar cupos.</p>
+    {% if user.is_staff %}<a class="bento-button bento-button-qr" href="{% url 'event-create' %}">Crear primer evento</a>{% endif %}
+  </section>
+  {% endif %}
+  {% if user.is_staff %}
+  <nav class="bento-links bento-admin" aria-label="Administración">
+    <a href="{% url 'event-create' %}">Crear evento</a>
+    <a href="{% url 'personnel' %}">Personal</a>
+    <a href="{% url 'service-catalog' %}">Servicios</a>
+    <a href="{% url 'admin:control_sector_changelist' %}">Áreas</a>
+  </nav>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if event %}
+<script src="{% static 'vendor/zxing-browser.min.js' %}" defer></script>
+<script src="{% static 'control/scanner.js' %}" defer></script>
+{% endif %}
+{% endblock %}
