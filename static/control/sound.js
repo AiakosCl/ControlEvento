@@ -53,7 +53,9 @@
     const buttons = [...form.querySelectorAll("button[type=submit], button:not([type])")];
     buttons.forEach(button => { button.disabled = true; });
     try {
-      const response = await fetch(form.action, { method: "POST", body: new FormData(form) });
+      // Un campo llamado action puede ocultar la propiedad form.action.
+      const target = form.getAttribute("action") || location.href;
+      const response = await fetch(target, { method: "POST", body: new FormData(form) });
       if (!response.ok || new URL(response.url).origin !== location.origin) throw new Error();
       const html = await response.text();
       const page = new DOMParser().parseFromString(html, "text/html");
@@ -71,7 +73,7 @@
       error.className = "notice error";
       error.setAttribute("role", "alert");
       error.textContent = "No se pudo confirmar la respuesta. Revisa los registros antes de reintentar.";
-      form.before(error);
+      (form.closest("details") || form).before(error);
       buttons.forEach(button => { button.disabled = false; });
       submitting = false;
     }
