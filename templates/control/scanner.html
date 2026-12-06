@@ -1,0 +1,25 @@
+{% if dashboard %}
+<button id="scan-start" class="bento-button bento-button-qr" type="button">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h3v3h3v3m-6 0h.01M12 3h.01M3 12h.01m9 0h.01m9 0h.01M12 21h.01"/></svg>
+  Escanear QR
+</button>
+{% else %}
+<button id="scan-start" class="primary full" type="button" data-auto-start="{% if autostart %}1{% else %}0{% endif %}">Leer QR de cédula</button>
+{% endif %}
+<div id="scanner" class="qr-scanner" hidden>
+  <div class="qr-preview">
+    <video id="camera" playsinline muted aria-label="Vista de la cámara"></video>
+    <span class="qr-guide" aria-hidden="true"></span>
+  </div>
+  <div class="qr-controls">
+    <label id="qr-camera-option" hidden>Cámara <select id="qr-camera"></select></label>
+    <label id="qr-zoom-option" hidden>Zoom <input id="qr-zoom" type="range"></label>
+    <button id="qr-torch" class="secondary" type="button" aria-pressed="false" hidden>Linterna</button>
+    <button id="scan-stop" class="secondary" type="button">Cerrar cámara</button>
+  </div>
+</div>
+<div class="qr-photo">
+  <button id="qr-photo-button" class="secondary full" type="button">Leer QR desde una foto</button>
+  <input id="qr-photo" type="file" accept="image/*" hidden>
+</div>
+<p id="scan-status" class="muted small" role="status" aria-live="polite"></p>

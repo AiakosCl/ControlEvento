@@ -1,9 +1,12 @@
 from django.contrib import admin
 from django.contrib.auth import views as auth
 from django.urls import path
-from control import views
+from control import pwa, views
 
 urlpatterns = [
+    path("manifest.webmanifest", pwa.manifest, name="pwa-manifest"),
+    path("service-worker.js", pwa.worker, name="pwa-worker"),
+    path("sin-conexion/", pwa.offline, name="pwa-offline"),
     path("admin/", admin.site.urls),
     path("login/", auth.LoginView.as_view(template_name="registration/login.html"), name="login"),
     path("logout/", auth.LogoutView.as_view(), name="logout"),

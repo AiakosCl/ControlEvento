@@ -19,15 +19,7 @@
         <h2 id="scan-heading">Registrar asistencia</h2>
         <p class="bento-muted">Identifica al titular con la cédula y confirma los cupos de su grupo.</p>
       </div>
-      <button id="scan-start" class="bento-button bento-button-qr" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h3v3h3v3m-6 0h.01M12 3h.01M3 12h.01m9 0h.01m9 0h.01M12 21h.01"/></svg>
-        Escanear QR
-      </button>
-      <div id="scanner" hidden>
-        <video id="camera" playsinline muted aria-label="Vista de la cámara"></video>
-        <button id="scan-stop" class="bento-button bento-button-secondary" type="button">Cerrar cámara</button>
-      </div>
-      <p id="scan-status" class="bento-muted bento-scan-status" role="status"></p>
+      {% include "control/scanner.html" with dashboard=True %}
       <details class="bento-manual">
         <summary class="bento-button bento-button-secondary">Registro manual</summary>
         <form id="lookup-form" method="post" action="{% url 'lookup' event.pk %}">

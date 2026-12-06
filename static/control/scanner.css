@@ -1,0 +1,12 @@
+[hidden] { display: none !important; }
+.qr-preview { position: relative; display: grid; place-items: center; overflow: hidden; margin: .75rem 0; border-radius: .75rem; background: #0b1320; }
+.qr-preview video, .bento-scan .qr-preview video { display: block; width: 100%; margin: 0; max-height: min(50vh, 360px); object-fit: contain; }
+.qr-guide { position: absolute; width: min(44%, 170px); aspect-ratio: 1; border: 2px dashed #a7f3d0; border-radius: .6rem; pointer-events: none; }
+.qr-controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+.qr-controls label { flex: 1 1 9rem; min-width: 0; margin: 0; color: #cbd5e1; }
+.qr-controls select, .qr-controls input { margin-top: .25rem; }
+.qr-controls button { min-height: 44px; }
+.qr-controls button[aria-pressed="true"] { border-color: #6ee7b7; }
+.qr-photo { margin-top: .5rem; }
+#scan-status { min-height: 1.25em; }
+#pwa-install-help { max-width: 72rem; margin: 1rem auto 0; }
