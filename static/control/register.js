@@ -12,8 +12,9 @@
   }
   dialog.addEventListener("close", () => {
     if (dialog.returnValue !== "confirm" || !pending) return;
-    for (const button of document.querySelectorAll(".redemption-form button")) button.disabled = true;
-    pending.querySelector("button").textContent = "Confirmando…";
-    pending.submit();
+    const form = pending;
+    pending = null;
+    if (window.submitWithServiceSound) window.submitWithServiceSound(form);
+    else form.submit();
   });
 })();

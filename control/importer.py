@@ -93,6 +93,6 @@ def import_workbook(source, *, event_name=None, event_date=None, event_id=None):
             person, _ = Personnel.objects.update_or_create(rut=rut, defaults={"name": name})
             personnel[rut] = person
         FamilyGroup.objects.bulk_create([FamilyGroup(event=event, person=personnel[rut], rut=rut, name=people[rut], sector=sectors[area], capacity=q) for rut, area, q in groups])
-        return event, {"groups": len(groups), "capacity": total, "included": sum(min(q, 2) for _, _, q in groups), "additional": sum(max(q - 2, 0) for _, _, q in groups), "duplicates": duplicates, "personnel": len(personnel), "sectors": len(sectors)}
+        return event, {"groups": len(groups), "capacity": total, "titulares": total, "duplicates": duplicates, "personnel": len(personnel), "sectors": len(sectors)}
     finally:
         book.close()

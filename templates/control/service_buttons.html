@@ -1,0 +1,5 @@
+{% for item in assignments %}
+<a class="button {% if item.definition.code == service or not service %}primary{% else %}secondary{% endif %}" href="{% url 'service-station' event.pk item.definition.code %}?scan=1">{% if item.definition.presentation.icon %}{{ item.definition.presentation.icon }} {% endif %}{{ item.definition.name }}</a>
+{% empty %}
+<p class="muted">Este evento no tiene servicios habilitados.</p>
+{% endfor %}

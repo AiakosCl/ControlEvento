@@ -1,14 +1,14 @@
 # LectorQR · Control de actividad
 
-Primera versión de Django y SQLite para operar desde teléfonos. Cada inscripción corresponde al grupo familiar de un trabajador, identificado por su RUT. Los sectores corresponden a AreaID de la planilla.
+Aplicación Django y SQLite para operar desde teléfonos. Cada inscripción corresponde al grupo familiar de un trabajador, identificado por su RUT. Los sectores corresponden a AreaID de la planilla.
 
 ## Operación desde las pantallas
 
 1. En el panel, pulsa **Crear evento**, indica nombre y fecha. Se asigna un código único e inmutable.
-2. En **Cargar lista al evento**, selecciona el evento por código y sube el Excel de tres hojas. La carga se vincula al evento seleccionado; se rechaza una segunda lista para conservar las inscripciones.
+2. En **Cargar lista**, descarga la plantilla y sube los asistentes al evento seleccionado. **Personal → Carga masiva** tiene su propia plantilla. El Excel anterior de tres hojas se admite en eventos sin inscripciones.
 3. **Personal** abre /personal/: búsqueda por RUT/nombre, paginación, nueva persona, edición y eliminación con confirmación. Solo administradores. El RUT de personas inscritas no se puede cambiar; la eliminación se bloquea si hay inscripciones. Los nombres del maestro se pueden editar; las inscripciones conservan su nombre histórico.
 4. En **Lista de asistentes**, los administradores pueden agregar un grupo seleccionando al trabajador del maestro, su sector y los cupos (incluido el trabajador). Se puede filtrar el selector por nombre o RUT. También pueden editar o eliminar inscripciones sin servicios. Si hay registros, no se cambia el trabajador/sector ni se permite eliminar; los cupos pueden ajustarse sin bajar de lo ya utilizado. Las operaciones se serializan con las entregas para proteger el saldo.
-5. Para atender con QR, abre **Ingreso**, **Desayuno** o **Almuerzo** desde el panel. La pantalla intenta abrir la cámara y muestra el total registrado frente a los cupos del evento, los pendientes y los últimos 20 registros. Escanear busca al trabajador y muestra su grupo, cupos inscritos, ingresos y saldo del servicio seleccionado. Indica la cantidad y confirma: solo entonces se descuenta; después se vuelve a abrir el lector para el siguiente trabajador. Si el QR no se reconoce o la cámara no está disponible, hay búsqueda manual de respaldo. Los alimentos requieren ingreso previo. El servicio se toma de la pantalla activa, evitando registrar otro por un campo manipulado.
+5. Crea servicios desde **Servicios** y asígnalos desde **Configurar servicios** en el evento. Para atender con QR, abre el servicio desde el panel. La pantalla intenta abrir la cámara y muestra el total registrado frente a los cupos del evento, los pendientes y el historial paginado. Escanear busca al trabajador y muestra su grupo, cupos inscritos, ingresos y saldo del servicio seleccionado. Indica la cantidad y confirma: solo entonces se descuenta; después se vuelve a abrir el lector para el siguiente trabajador. Si el QR no se reconoce o la cámara no está disponible, hay búsqueda manual de respaldo. Aplica el requisito de ingreso configurado para ese servicio. El servicio se toma de la pantalla activa, evitando registrar otro por un campo manipulado.
 6. Los registros están separados por evento y servicio. La pantalla muestra los datos al cargar/buscar/confirmar; Actualizar obtiene los últimos movimientos. No hay refresco automático de otros dispositivos.
 7. El panel permite abrir eventos por su código. El código identifica un evento, no sustituye el acceso de operadores.
 
@@ -16,18 +16,15 @@ El evento importado conserva sus 76 grupos y 208 cupos y recibió el código EVT
 
 ## Reglas implementadas
 
-- Asistentes incluye al trabajador. Incluidos = min(Asistentes, 2); adicionales = max(Asistentes - 2, 0).
-- Ejemplo: 4 inscritos = 2 incluidos y 2 adicionales. Una inscripción de 1 tiene un solo incluido.
-- El beneficio del segundo cupo corresponde a un hijo; esta versión no comprueba parentesco ni edad.
-- Ingreso, desayuno y almuerzo tienen saldos independientes.
+- Asistentes incluye al trabajador. Todos los cupos inscritos son titulares y cada servicio tiene su propio saldo.
 - Se permiten registros parciales. Cada servicio nunca puede superar los cupos inscritos.
-- Desayunos y almuerzos tampoco pueden superar los ingresos ya registrados.
+- Un servicio que requiere ingreso previo tampoco puede superar los ingresos ya registrados.
 - La pantalla pide confirmación y muestra el historial con fecha, hora y operador.
 - Un identificador de solicitud evita descontar dos veces por reintentos.
 - Transacciones SQLite IMMEDIATE serializan las escrituras; los cupos numerados tienen una restricción de unicidad por grupo y servicio.
 - La identidad individual del acompañante no se registra: se garantiza el límite del grupo, no que una persona determinada no utilice dos de esos cupos.
 - Se requiere conexión. No se confirman entregas sin respuesta del servidor.
-- No hay edición, eliminación ni anulación de entregas en esta primera versión. El administrador las consulta en modo de solo lectura.
+- Un administrador puede anular un movimiento desde el historial, con motivo y liberación de sus cupos. Consulta [el contexto técnico](docs/contexto-tecnico.md) para el modelo de servicios y la migración.
 
 ## Ejecutar localmente
 
@@ -72,7 +69,7 @@ En la interfaz, cada carga se asocia a un evento previamente creado y sin inscri
 
 ### Hallazgos de BaseAsistentes.xlsx
 
-Se revisaron 76 inscripciones y 208 cupos; 144 incluidos y 64 adicionales con la regla actual. Los 76 RUT inscritos tienen dígito válido y están en el maestro; todos sus sectores existen.
+Se revisaron 76 inscripciones y 208 cupos titulares. Los 76 RUT inscritos tienen dígito válido y están en el maestro; todos sus sectores existen.
 
 La carga real fue completada por indicación del usuario: se conservaron las filas originales 308 y 392, y se excluyeron las filas 355 y 395. Se importaron 695 personas únicas, 4 áreas y 76 grupos familiares. Un duplicado con nombre idéntico se guardó una sola vez. El maestro también contiene 3 personas ficticias de la demostración, en total 698.
 

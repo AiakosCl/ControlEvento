@@ -103,7 +103,7 @@ class ImportTests(TestCase):
 
     def test_total_is_not_an_attendee_and_identical_duplicates_are_ignored(self):
         event, report = import_workbook(workbook_bytes(duplicate=True), event_name="Prueba", event_date=date.today())
-        self.assertEqual(report, dict(groups=1, capacity=4, included=2, additional=2, duplicates=1, personnel=1, sectors=1))
+        self.assertEqual(report, dict(groups=1, capacity=4, titulares=4, duplicates=1, personnel=1, sectors=1))
         self.assertEqual(FamilyGroup.objects.get().sector.code, "3700")
 
     def test_conflicting_names_roll_back_everything(self):
@@ -119,9 +119,9 @@ class ImportTests(TestCase):
                 import_workbook(workbook_bytes(capacity=quantity), event_name="Prueba", event_date=date.today())
         self.assertFalse(Event.objects.exists())
 
-    def test_one_worker_has_one_included_cupo(self):
+    def test_one_worker_has_one_titular_cupo(self):
         event, report = import_workbook(workbook_bytes(capacity=1), event_name="Prueba", event_date=date.today())
-        self.assertEqual((report["included"], report["additional"]), (1, 0))
+        self.assertEqual(report["titulares"], 1)
 
 
 class FlowTests(TestCase):
@@ -184,7 +184,7 @@ class FlowTests(TestCase):
         response = self.client.post(f"/actividad/{self.event.pk}/buscar/", {"rut": "12.345.678-5"})
         self.assertRedirects(response, f"/grupo/{self.group.pk}/")
         self.assertContains(self.client.get("/"), "Sector A")
-        self.assertContains(self.client.get(f"/grupo/{self.group.pk}/"), "adicionales")
+        self.assertContains(self.client.get(f"/grupo/{self.group.pk}/"), "Cada cupo inscrito es titular")
         response = self.client.get(f"/actividad/{self.event.pk}/exportar/")
         self.assertIn(b"12345678-5", response.content)
 
@@ -380,7 +380,7 @@ class AttendeeAndStationTests(TestCase):
         response = self.client.post(url, {"person": self.person.pk, "sector": self.sector.pk, "capacity": 4})
         self.assertEqual(response.status_code, 302)
         group = FamilyGroup.objects.get(event=self.event)
-        self.assertEqual((group.rut, group.name, group.additional), (self.person.rut, self.person.name, 2))
+        self.assertEqual((group.rut, group.name, group.capacity), (self.person.rut, self.person.name, 4))
         edit = f"/actividad/{self.event.pk}/asistentes/{group.pk}/editar/"
         self.client.post(edit, {"person": self.second.pk, "sector": self.sector.pk, "capacity": 3})
         group.refresh_from_db()

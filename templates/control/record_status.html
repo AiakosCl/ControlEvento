@@ -1,0 +1,7 @@
+{% if record.voided_at %}
+<strong>Anulado</strong><br><span class="small muted">{{ record.voided_at|date:"d/m/Y H:i:s" }} · {{ record.voided_by.username }} · {{ record.void_reason }}</span>
+{% elif user.is_staff %}
+<a class="button secondary" href="{% url 'void-record' record.pk %}{% if station %}?from=station{% endif %}">Anular</a>
+{% else %}
+Vigente
+{% endif %}

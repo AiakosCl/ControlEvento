@@ -25,5 +25,9 @@ urlpatterns = [
     path("importar/", views.import_sheet, name="import"),
     path("plantillas/<str:kind>/", views.download_import_template, name="import-template"),
     path("actividad/<int:event_id>/exportar/", views.export_csv, name="export"),
+    path("servicios/", views.service_catalog, name="service-catalog"),
+    path("servicios/<int:pk>/editar/", views.service_catalog, name="service-edit"),
+    path("actividad/<int:event_id>/configurar-servicios/", views.configure_event_services, name="event-services"),
+    path("registros/<int:pk>/anular/", views.void_record, name="void-record"),
     path("health/", views.health, name="health"),
 ]

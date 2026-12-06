@@ -124,6 +124,6 @@ def save_event_list(event_id, rows, sector_rows):
     return event, {
         "groups": len(entries),
         "capacity": sum(quantities),
-        "additional": sum(max(quantity - 2, 0) for quantity in quantities),
+        "titulares": sum(quantities),
         "new_sectors": len(new_sectors),
     }

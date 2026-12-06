@@ -8,15 +8,16 @@ from django.db.models import Count, Q, Sum
 from django.db.models.deletion import ProtectedError
 from django.core.paginator import Paginator
 from django.http import FileResponse, HttpResponse, Http404
+from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from .bulk import import_event_list, import_personnel
-from .forms import AttendeeForm, EventForm, ImportForm, PersonnelForm, PersonnelImportForm
+from .forms import AttendeeForm, EventForm, ImportForm, PersonnelForm, PersonnelImportForm, ServiceDefinitionForm, EventServicesForm, VoidForm
 from .xlsx_templates import template_file
-from .models import Event, FamilyGroup, Personnel, Redemption, Service
+from .models import Event, EventService, FamilyGroup, Personnel, Redemption, Service, ServiceDefinition
 from .rut import rut_from_input
-from .services import counts, redeem
+from .services import available_slots, counts, event_services, redeem, void_redemption
 
 
 @login_required
@@ -31,20 +32,25 @@ def home(request):
             return redirect(f"/?event={selected.pk}")
         messages.error(request, "No encontramos un evento con ese código.")
     event = get_object_or_404(Event, pk=event_id) if event_id and event_id.isdigit() else events.first()
-    sectors, totals = {}, dict(groups=0, capacity=0, included=0, additional=0, entry=0, breakfast=0, lunch=0)
-    if event:
-        for group in FamilyGroup.objects.filter(event=event).select_related("sector"):
-            row = sectors.setdefault(group.sector_id, dict(name=group.sector.name, groups=0, capacity=0, included=0, additional=0, entry=0, breakfast=0, lunch=0))
-            row["groups"] += 1
-            row["capacity"] += group.capacity
-            row["included"] += group.included
-            row["additional"] += group.additional
-        for row in Redemption.objects.filter(group__event=event).values("group__sector_id", "service").annotate(total=Sum("quantity")).order_by():
-            sectors[row["group__sector_id"]][row["service"]] = row["total"]
-        for row in sectors.values():
-            for key in totals:
-                totals[key] += row[key]
-    return render(request, "control/home.html", {"events": events, "event": event, "sectors": sectors.values(), "totals": totals})
+    assignments = list(event_services(event)) if event else []
+    service_codes = [item.definition.code for item in assignments]
+    sectors = {}
+    for group in FamilyGroup.objects.filter(event=event).select_related("sector") if event else []:
+        row = sectors.setdefault(group.sector_id, dict(name=group.sector.name, groups=0, capacity=0, services=dict.fromkeys(service_codes, 0)))
+        row["groups"] += 1
+        row["capacity"] += group.capacity
+    recorded = Redemption.objects.filter(group__event=event, service__in=service_codes, voided_at__isnull=True)
+    for row in recorded.values("group__sector_id", "service").annotate(total=Sum("quantity")).order_by():
+        if row["group__sector_id"] in sectors:
+            sectors[row["group__sector_id"]]["services"][row["service"]] = row["total"]
+    totals = {key: sum(row[key] for row in sectors.values()) for key in ("groups", "capacity")}
+    service_totals = [sum(row["services"][code] for row in sectors.values()) for code in service_codes]
+    for row in sectors.values():
+        row["service_totals"] = list(row.pop("services").values())
+    return render(request, "control/home.html", {
+        "events": events, "event": event, "sectors": sectors.values(), "totals": totals,
+        "assignments": assignments, "service_totals": service_totals,
+    })
 
 
 @login_required
@@ -54,11 +60,11 @@ def lookup(request, event_id):
     try:
         rut = rut_from_input(request.POST.get("rut", ""))
     except ValidationError as exc:
-        messages.error(request, " ".join(exc.messages))
+        messages.error(request, " ".join(exc.messages), extra_tags="sound-rejected")
         return redirect(f"/?event={event_id}")
     group = FamilyGroup.objects.filter(event_id=event_id, rut=rut).first()
     if not group:
-        messages.error(request, "RUT válido, pero no está inscrito en esta actividad.")
+        messages.error(request, "RUT válido, pero no está inscrito en esta actividad.", extra_tags="sound-rejected")
         return redirect(f"/?event={event_id}")
     return redirect("group", pk=group.pk)
 
@@ -69,10 +75,17 @@ def group_detail(request, pk):
     group = get_object_or_404(FamilyGroup.objects.select_related("event", "sector"), pk=pk)
     totals = counts(group)
     services = []
-    for service, label in Service.choices:
-        available = (group.capacity if service == Service.ENTRY else totals[Service.ENTRY]) - totals[service]
-        services.append(dict(key=service, label=label, used=totals[service], remaining=group.capacity - totals[service], available=available, token=uuid.uuid4()))
-    return render(request, "control/group.html", {"group": group, "services": services, "history": group.redemptions.select_related("operator")[:30]})
+    for assignment in event_services(group.event):
+        definition = assignment.definition
+        used = totals.get(definition.code, 0)
+        services.append(dict(key=definition.code, label=definition.name, used=used,
+                             remaining=group.capacity - used, available=available_slots(group, assignment, totals),
+                             token=uuid.uuid4(), button_text=definition.presentation.get("button_text")))
+    labels = {item.definition.code: item.definition.name for item in event_services(group.event, enabled_only=False)}
+    history = Paginator(group.redemptions.select_related("operator", "voided_by"), 30).get_page(request.GET.get("page"))
+    for record in history:
+        record.label = labels.get(record.service, record.service)
+    return render(request, "control/group.html", {"group": group, "services": services, "history": history})
 
 
 @login_required
@@ -83,7 +96,7 @@ def register(request, pk):
         quantity = int(request.POST.get("quantity", ""))
         request_id = uuid.UUID(request.POST.get("request_id", ""))
         record, created = redeem(group_id=pk, service=request.POST.get("service"), quantity=quantity, request_id=request_id, operator=request.user)
-        messages.success(request, f"{record.get_service_display()}: {record.quantity} cupo(s) registrado(s)." if created else "Esta solicitud ya estaba confirmada. No se descontaron cupos nuevamente.")
+        messages.success(request, f"{record.quantity} cupo(s) registrado(s)." if created else "Esta solicitud ya estaba confirmada.", extra_tags="sound-success" if created else "")
     except (ValueError, TypeError):
         messages.error(request, "Solicitud inválida. Actualiza la pantalla e intenta nuevamente.")
     except ValidationError as exc:
@@ -101,7 +114,7 @@ def import_sheet(request):
     if request.method == "POST" and form.is_valid():
         try:
             event, report = import_event_list(form.cleaned_data["file"], event_id=form.cleaned_data["event"].pk)
-            summary = f'{report["groups"]} grupos, {report["capacity"]} cupos y {report["additional"]} adicionales.'
+            summary = f'{report["groups"]} grupos, {report["capacity"]} cupos titulares.'
             if "personnel" in report:
                 summary += f' Maestros cargados: {report["personnel"]} personas y {report["sectors"]} áreas.'
             elif report["new_sectors"]:
@@ -151,10 +164,12 @@ def export_csv(request, event_id):
     response["Content-Disposition"] = f'attachment; filename="actividad-{event.id}.csv"'
     response.write("\ufeff")
     writer = csv.writer(response, delimiter=";")
-    writer.writerow(["Sector", "RUT", "Trabajador", "Inscritos", "Incluidos", "Adicionales", "Ingresos", "Desayunos", "Almuerzos"])
+    definitions = [item.definition for item in event_services(event, enabled_only=False)]
+    writer.writerow(["Sector", "RUT", "Trabajador", "Titulares", *[csv_safe(item.name) for item in definitions]])
     for group in FamilyGroup.objects.filter(event=event).select_related("sector").order_by("sector__name", "name"):
         used = counts(group)
-        writer.writerow([csv_safe(group.sector.name), group.rut, csv_safe(group.name), group.capacity, group.included, group.additional, *[used[s] for s in Service.values]])
+        writer.writerow([csv_safe(group.sector.name), group.rut, csv_safe(group.name), group.capacity,
+                         *[used.get(item.code, 0) for item in definitions]])
     return response
 
 
@@ -180,7 +195,7 @@ def attendees(request, event_id):
         normalized = query.replace(".", "").upper()
         groups = groups.filter(Q(name__icontains=query) | Q(rut__icontains=normalized))
     page = Paginator(groups, 30).get_page(request.GET.get("page"))
-    return render(request, "control/attendees.html", {"event": event, "page": page, "query": query})
+    return render(request, "control/attendees.html", {"event": event, "page": page, "query": query, "assignments": event_services(event)})
 
 
 @login_required
@@ -268,29 +283,29 @@ def attendee_delete(request, event_id, pk):
 @login_required
 @never_cache
 def service_station(request, event_id, service):
-    if service not in Service.values:
-        raise Http404
     event = get_object_or_404(Event, pk=event_id)
+    assignment = get_object_or_404(event_services(event, enabled_only=False), definition__code=service)
+    definition = assignment.definition
     group, used, available = None, {}, 0
     token = uuid.uuid4()
-    if request.method == "POST":
+    if request.method == "POST" and assignment.enabled:
         action = request.POST.get("action")
         if action == "lookup":
             try:
                 rut = rut_from_input(request.POST.get("rut", ""))
                 group = FamilyGroup.objects.select_related("sector").filter(event=event, rut=rut).first()
                 if group is None:
-                    messages.error(request, "El trabajador no está inscrito en este evento. No se registró ningún servicio.")
+                    messages.error(request, "El trabajador no está inscrito en este evento.", extra_tags="sound-rejected")
             except ValidationError as exc:
-                messages.error(request, " ".join(exc.messages))
+                messages.error(request, " ".join(exc.messages), extra_tags="sound-rejected")
         elif action == "redeem":
             group = get_object_or_404(FamilyGroup.objects.select_related("sector"), pk=request.POST.get("group_id") if str(request.POST.get("group_id", "")).isdigit() else 0, event=event)
             try:
                 token = uuid.UUID(request.POST.get("request_id", ""))
                 quantity = int(request.POST.get("quantity", ""))
                 record, created = redeem(group_id=group.pk, service=service, quantity=quantity, request_id=token, operator=request.user)
-                label = dict(Service.choices)[service]
-                messages.success(request, f"{label}: {record.quantity} cupo(s) · {group.name}. " + ("Registro confirmado." if created else "La solicitud ya estaba confirmada; no se descontó nuevamente."))
+                label = definition.name
+                messages.success(request, f"{label}: {record.quantity} cupo(s) · {group.name}. " + ("Registro confirmado." if created else "La solicitud ya estaba confirmada; no se descontó nuevamente."), extra_tags="sound-success" if created else "")
                 return redirect(f"/actividad/{event.pk}/servicios/{service}/?scan=1")
             except (ValueError, TypeError):
                 messages.error(request, "Solicitud inválida. Escanea nuevamente al trabajador.")
@@ -303,17 +318,87 @@ def service_station(request, event_id, service):
             messages.error(request, "Acción no reconocida.")
     if group:
         used = counts(group)
-        available = (group.capacity if service == Service.ENTRY else used[Service.ENTRY]) - used[service]
+        available = available_slots(group, assignment, used)
     capacity = event.familygroup_set.aggregate(total=Sum("capacity"))["total"] or 0
-    completed = Redemption.objects.filter(group__event=event, service=service).aggregate(total=Sum("quantity"))["total"] or 0
-    recent = Redemption.objects.filter(group__event=event, service=service).select_related("group", "operator")[:20]
+    completed = Redemption.objects.filter(group__event=event, service=service, voided_at__isnull=True).aggregate(total=Sum("quantity"))["total"] or 0
+    history = Redemption.objects.filter(group__event=event, service=service).select_related("group", "operator", "voided_by")
+    recent = Paginator(history, 20).get_page(request.GET.get("page"))
     return render(request, "control/service_station.html", {
-        "event": event, "service": service, "label": dict(Service.choices)[service], "is_entry": service == Service.ENTRY,
+        "event": event, "service": service, "label": definition.name, "is_entry": service == Service.ENTRY,
+        "assignment": assignment, "assignments": event_services(event),
         "group": group, "used": used, "group_used": used.get(service, 0), "available": available,
         "group_pending": group.capacity - used.get(service, 0) if group else 0,
         "capacity": capacity, "completed": completed, "pending": capacity - completed,
         "token": token, "recent": recent, "autostart": request.GET.get("scan") == "1" and group is None,
     })
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+@never_cache
+def service_catalog(request, pk=None):
+    definition = get_object_or_404(ServiceDefinition, pk=pk) if pk else None
+    form = ServiceDefinitionForm(request.POST or None, instance=definition)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Servicio guardado.")
+        return redirect("service-catalog")
+    return render(request, "control/service_catalog.html", {
+        "form": form, "definition": definition, "definitions": ServiceDefinition.objects.all(),
+    })
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+@never_cache
+@transaction.atomic
+def configure_event_services(request, event_id):
+    event = get_object_or_404(Event, pk=event_id)
+    existing = {item.definition_id: item for item in event_services(event, enabled_only=False)}
+    form = EventServicesForm(request.POST if request.method == "POST" else None, initial={
+        "enabled": [pk for pk, item in existing.items() if item.enabled],
+        "requires_entry": [pk for pk, item in existing.items() if item.enabled and item.requires_entry],
+    })
+    if request.method == "POST" and form.is_valid():
+        enabled = {item.pk: item for item in form.cleaned_data["enabled"]}
+        required = {item.pk for item in form.cleaned_data["requires_entry"]}
+        used = set(Redemption.objects.filter(group__event=event, voided_at__isnull=True).values_list("service", flat=True))
+        if any(pk in enabled and item.requires_entry != (pk in required) and item.definition.code in used
+               for pk, item in existing.items()):
+            form.add_error(None, "Para cambiar el requisito de un servicio con entregas vigentes, anula primero esas entregas.")
+        else:
+            for pk, item in existing.items():
+                item.enabled = pk in enabled
+                if item.enabled:
+                    item.requires_entry = pk in required
+                item.save(update_fields=["enabled", "requires_entry"])
+            EventService.objects.bulk_create([
+                EventService(event=event, definition=item, requires_entry=pk in required)
+                for pk, item in enabled.items() if pk not in existing
+            ])
+            messages.success(request, "Servicios del evento guardados.")
+            return redirect(f"/?event={event.pk}")
+    return render(request, "control/event_services.html", {"event": event, "form": form, "assignments": existing.values()})
+
+
+@login_required
+@user_passes_test(lambda user: user.is_staff)
+@never_cache
+def void_record(request, pk):
+    record = get_object_or_404(Redemption.objects.select_related("group__event", "operator", "voided_by"), pk=pk)
+    assignment = get_object_or_404(event_services(record.group.event, enabled_only=False), definition__code=record.service)
+    station = request.GET.get("from") == "station"
+    back_url = reverse("service-station", args=[record.group.event_id, record.service]) if station else reverse("group", args=[record.group_id])
+    form = VoidForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            changed = void_redemption(record.pk, operator=request.user, reason=form.cleaned_data["reason"])
+        except ValidationError as exc:
+            form.add_error("reason", exc)
+        else:
+            messages.success(request, "Registro anulado y cupos liberados." if changed else "El registro ya estaba anulado.")
+            return redirect(back_url)
+    return render(request, "control/void_record.html", {"record": record, "form": form, "label": assignment.definition.name, "back_url": back_url})
 
 
 def health(request):

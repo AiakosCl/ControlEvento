@@ -1,5 +1,5 @@
 from django import forms
-from .models import Event, FamilyGroup, Personnel, Sector
+from .models import Event, FamilyGroup, Personnel, Sector, ServiceDefinition
 from .services import counts
 from .rut import normalize_rut
 
@@ -80,3 +80,51 @@ class ImportForm(forms.Form):
 
 class PersonnelImportForm(forms.Form):
     file = forms.FileField(label="Planilla de personal (.xlsx)", validators=[validate_xlsx])
+
+
+class ServiceDefinitionForm(forms.ModelForm):
+    class Meta:
+        model = ServiceDefinition
+        fields = ["code", "name", "position", "presentation"]
+        help_texts = {"presentation": 'Opcional. Ejemplo: {"icon": "☕", "button_text": "Entregar desayuno"}'}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["code"].disabled = bool(self.instance.pk)
+
+    def clean_presentation(self):
+        value = self.cleaned_data["presentation"]
+        if value is None:
+            return {}
+        limits = {"icon": 12, "button_text": 60}
+        if not isinstance(value, dict) or any(
+            key not in limits or not isinstance(text, str) or len(text) > limits[key]
+            for key, text in value.items()
+        ):
+            raise forms.ValidationError("Usa un objeto JSON con icon y button_text opcionales, ambos textos.")
+        return value
+
+
+class EventServicesForm(forms.Form):
+    enabled = forms.ModelMultipleChoiceField(
+        label="Servicios habilitados", queryset=ServiceDefinition.objects.all(),
+        widget=forms.CheckboxSelectMultiple, required=False,
+    )
+    requires_entry = forms.ModelMultipleChoiceField(
+        label="Servicios que requieren ingreso previo", queryset=ServiceDefinition.objects.exclude(code="entry"),
+        widget=forms.CheckboxSelectMultiple, required=False,
+    )
+
+    def clean(self):
+        values = super().clean()
+        if "enabled" not in values or "requires_entry" not in values:
+            return values
+        enabled = set(values["enabled"].values_list("code", flat=True))
+        requires_entry = set(values["requires_entry"].values_list("code", flat=True))
+        if not requires_entry <= enabled or (requires_entry and "entry" not in enabled):
+            raise forms.ValidationError("Habilita Ingreso y cada servicio que marques con ingreso previo.")
+        return values
+
+
+class VoidForm(forms.Form):
+    reason = forms.CharField(label="Motivo de anulación", max_length=300, widget=forms.Textarea(attrs={"rows": 3}))

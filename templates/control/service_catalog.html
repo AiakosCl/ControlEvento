@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block content %}
+<a class="back" href="{% url 'home' %}">← Volver al panel</a>
+<div class="layout">
+  <section class="card">
+    <h1>Servicios</h1>
+    <p class="muted">Crea servicios aquí y habilítalos en cada evento desde su panel.</p>
+    <ul>{% for item in definitions %}<li><a href="{% url 'service-edit' item.pk %}">{{ item.name }}</a> · {{ item.code }}</li>{% endfor %}</ul>
+    {% if definition %}<a href="{% url 'service-catalog' %}">Crear otro servicio</a>{% endif %}
+  </section>
+  <section class="card">
+    <h2>{% if definition %}Editar {{ definition.name }}{% else %}Nuevo servicio{% endif %}</h2>
+    <form method="post">{% csrf_token %}{{ form.as_p }}<button class="primary">Guardar servicio</button></form>
+  </section>
+</div>
+{% endblock %}

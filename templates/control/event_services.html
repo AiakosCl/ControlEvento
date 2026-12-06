@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block content %}
+<a class="back" href="/?event={{ event.pk }}">← Volver al evento</a>
+<section class="card import">
+  <p class="eyebrow">{{ event.code }}</p>
+  <h1>Servicios de {{ event.name }}</h1>
+  <p>Selecciona los servicios que se controlarán y cuáles se habilitan después del ingreso.</p>
+  <p><a href="{% url 'service-catalog' %}">Administrar catálogo de servicios</a></p>
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button class="primary">Guardar selección</button></form>
+  {% if assignments %}
+  <h2>Historial por servicio</h2>
+  <ul>{% for item in assignments %}<li><a href="{% url 'service-station' event.pk item.definition.code %}">{{ item.definition.name }}</a>{% if not item.enabled %} · Deshabilitado{% endif %}</li>{% endfor %}</ul>
+  {% endif %}
+</section>
+{% endblock %}

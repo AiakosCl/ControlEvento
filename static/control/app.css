@@ -5,3 +5,23 @@
 .toolbar{display:flex;flex-wrap:wrap;gap:10px}.event-actions{margin-bottom:18px}.code-search{max-width:650px;margin-bottom:24px}.pagination{display:flex;flex-wrap:wrap;justify-content:space-between;gap:14px;font-size:14px;padding-top:22px}.wrap-cell{white-space:normal;min-width:180px}.danger{background:#913b30;color:#fff}.helptext{display:block;font-size:13px;color:var(--muted);margin-top:6px;line-height:1.5}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 
 .station-metrics{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:24px}.station-metrics .metric{padding:22px}.station-layout{align-items:start}.group-balance{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;background:#f1f6ef;border-radius:12px;padding:18px}.group-balance strong{display:block;font-size:28px}.group-balance span{font-size:12px;color:var(--muted)}details{margin-top:18px}summary{cursor:pointer;color:var(--green);font-size:14px;font-weight:650}details form{margin-top:16px}.service-launcher .primary{min-width:130px;min-height:55px;font-size:17px}@media(max-width:600px){.service-launcher .primary{flex:1;min-width:100px}.station-metrics{gap:12px}.station-metrics .metric{padding:16px}.station-metrics strong{font-size:28px}.group-balance{padding:14px;gap:8px}}
+
+/* Consola de operación en tema oscuro. */
+:root{color-scheme:dark;background:#101925;color:#eef4fc;--green:#92d9ff;--muted:#aabbd0;--border:#34475c}
+.topbar,.card,.metric{background:#172536}.brand-icon{background:#8bd9ff;color:#101925}
+input,select,textarea{background:#111d29;color:#eef4fc;border:1px solid #536a82}
+textarea{font:inherit;width:100%;border-radius:10px;padding:12px}
+input:focus,select:focus,textarea:focus{outline-color:#87d8ff}
+input[type=checkbox]{width:auto;accent-color:#8bd9ff}
+.primary{background:#8bd9ff;color:#0b2033}.primary:hover{background:#b1e7ff;color:#0b2033}
+.secondary,.badge{background:#24384b;border-color:#4b627a;color:#edf5ff}
+.accent{background:#163d56}.accent span,.accent small{color:#cee8fa}
+thead th,tfoot,.group-balance{background:#213449}
+th,td{border-color:#34475c}
+.notice,.complete{background:#1c3b34;color:#d2f7e6;border-color:#376457}
+.notice.error,.errorlist{background:#46242b;color:#ffd8d8;border-color:#a86771}
+.notice.success{background:#1c3b34;color:#d2f7e6}
+.waiting{background:#483620;color:#ffe0ac}
+dialog{background:#172536;color:#eef4fc;border-color:#536a82}
+.danger{background:#b44a55;color:#fff}
+#sound-toggle[hidden]{display:none}

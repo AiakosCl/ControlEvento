@@ -52,5 +52,6 @@
   });
   stop.addEventListener("click", () => {close(); status.textContent = "Cámara cerrada.";});
   window.addEventListener("pagehide", close);
+  document.addEventListener("service-page-replace", close);
   if (start.dataset.autoStart === "1") start.click();
 })();

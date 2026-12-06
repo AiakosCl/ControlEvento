@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block content %}
+<a class="back" href="{{ back_url }}">← Volver al historial</a>
+<section class="card import">
+  <h1>Anular registro</h1>
+  <p><strong>{{ label }} · {{ record.quantity }} cupo(s)</strong></p>
+  <p>{{ record.group.name }} · {{ record.created_at|date:"d/m/Y H:i:s" }} · {{ record.operator.username }}</p>
+  {% if record.voided_at %}
+  <p>Ya fue anulado por {{ record.voided_by.username }}. Motivo: {{ record.void_reason }}</p>
+  {% else %}
+  <p>Los cupos volverán a estar disponibles y este movimiento quedará en el historial.</p>
+  <form method="post">{% csrf_token %}{{ form.as_p }}<button class="danger">Confirmar anulación</button></form>
+  {% endif %}
+</section>
+{% endblock %}

@@ -3,7 +3,7 @@
 <a class="back" href="{% url 'home' %}">← Volver al panel</a>
 <section class="card import">
   <h1>Cargar asistentes</h1>
-  <p>Descarga la plantilla, completa la hoja Asistentes y sube ese mismo archivo. Usa un RUT del maestro por grupo e incluye al trabajador en el total de cupos.</p>
+  <p>Descarga la plantilla, completa la hoja Asistentes y sube ese mismo archivo. Usa un RUT del maestro por grupo e incluye al trabajador en el total de cupos titulares.</p>
   <p><a class="button secondary" href="{% url 'import-template' 'asistentes' %}">Descargar plantilla de asistentes</a></p>
   <p>La hoja Sectores muestra los códigos disponibles. Puedes agregar allí un sector nuevo. Si falta un trabajador, <a href="{% url 'personnel-import' %}">cárgalo primero en Personal</a>.</p>
   <div class="notice">La plantilla añade grupos al evento seleccionado. Si una fila tiene errores o repite un trabajador, se cancela la carga completa.</div>
