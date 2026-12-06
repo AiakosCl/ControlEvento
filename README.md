@@ -28,22 +28,26 @@ El evento importado conserva sus 76 grupos y 208 cupos y recibió el código EVT
 
 ## Ejecutar localmente
 
-Python 3.13 recomendado.
+En VS Code para macOS, abre la carpeta que contiene `manage.py` y crea una terminal integrada nueva. El proyecto configura el entorno virtual y el modo de desarrollo para esa terminal.
 
 ```sh
-cd /Users/gerardo.alvarez/Proyectos/LectorQR
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-export DJANGO_DEBUG=1
-.venv/bin/python manage.py migrate
-.venv/bin/python manage.py createsuperuser
-.venv/bin/python manage.py seed_demo
-.venv/bin/python manage.py runserver
+python manage.py runserver
 ```
 
-Abrir http://127.0.0.1:8000 e ingresar con el usuario creado. No se incluyen contraseñas predeterminadas. La demostración usa datos ficticios y el RUT 12.345.678-5. Puede conservar registros de la revisión de esta versión.
+Desde otra terminal puedes usar `sh dev.sh`. En VS Code también está la tarea **Django: iniciar servidor local**. Abre [http://127.0.0.1:8000/](http://127.0.0.1:8000/) e ingresa con tu cuenta local. Para detener el servidor, pulsa Ctrl+C.
 
-El archivo .env.example documenta variables; no se carga automáticamente. Exportarlas en la terminal o definirlas en el servicio.
+El comando usa el entorno `.venv`, activa el modo de desarrollo para ese proceso y apunta a `db.sqlite3` en el proyecto. Si estás preparando una copia nueva, usa Python 3.13:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+sh dev.sh migrate
+sh dev.sh createsuperuser
+```
+
+Para probar con datos ficticios, ejecuta `sh dev.sh seed_demo`. La demostración usa el RUT 12.345.678-5.
+
+Haz los cambios y las pruebas en esta copia local antes de publicarlos. El titular del proyecto decide cuándo subir a GitHub y desplegar en Railway. `.env.example` documenta las variables de configuración.
 
 Los administradores crean operadores en /admin/ usando el modelo Usuarios. Un operador activo sin permisos de staff puede buscar, registrar y exportar. Para importar se requiere staff. Usar una cuenta por operador para mantener trazabilidad.
 

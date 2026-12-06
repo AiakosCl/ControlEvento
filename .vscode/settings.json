@@ -1,0 +1,8 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv",
+  "terminal.integrated.env.osx": {
+    "PATH": "${workspaceFolder}/.venv/bin:${env:PATH}",
+    "DJANGO_DEBUG": "1",
+    "SQLITE_PATH": "${workspaceFolder}/db.sqlite3"
+  }
+}

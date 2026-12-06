@@ -1,0 +1,15 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Django: iniciar servidor local",
+      "type": "process",
+      "command": "sh",
+      "args": ["${workspaceFolder}/dev.sh"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    }
+  ]
+}
